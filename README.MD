@@ -30,10 +30,11 @@ Use **Import QR** to load a QR image previously downloaded by this app.
 These apps support standard TOTP QR codes and are available for both Android
 and iPhone (iOS). Install them from your phone's official app store:
 
-- [2FAS Auth](https://2fas.com/download/) — Android and iOS.
-- [Ente Auth](https://ente.io/auth/) — Android and iOS.
+
 - [Google Authenticator](https://support.google.com/accounts/answer/1066447) —
   Android and iOS.
+- [2FAS Auth](https://2fas.com/download/) — Android and iOS.
+- [Ente Auth](https://ente.io/auth/) — Android and iOS.
 
 ## Keep your secret private
 
