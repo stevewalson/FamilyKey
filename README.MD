@@ -1,4 +1,4 @@
-# FamilyKey: TOTP Generator
+# FamilyKey: Offline TOTP Generator
 
 A small, private, browser-based application for creating and displaying
 time-based one-time passwords (TOTP). Its main use is remote identity
