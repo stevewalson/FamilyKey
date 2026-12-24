@@ -55,7 +55,7 @@ This app is not a password manager and is not a recovery account service.
 Sharing a TOTP secret means everyone who has it can generate valid codes, so
 use it only with someone you explicitly trust.
 
-> For a real personal account, each person should normally have their own
+> **Security cautions:** For a real personal account, each person should normally have their own
 > authenticator enrollment. The shared setup described here is for a mutually
 > agreed personal or family verification arrangement, not a replacement for
 > account-provider authentication and recovery controls.
