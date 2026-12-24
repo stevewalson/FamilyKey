@@ -55,11 +55,6 @@ This app is not a password manager and is not a recovery account service.
 Sharing a TOTP secret means everyone who has it can generate valid codes, so
 use it only with someone you explicitly trust.
 
-> **Security cautions:** TOTP proves possession of a shared secret, not a person's
-> true identity. Anyone who obtains the secret or can intercept an exported QR
-> code can generate valid codes. Never ask for a code over an untrusted channel,
-> and never treat a TOTP code as sufficient proof when speaking with a stranger.
-
 > For a real personal account, each person should normally have their own
 > authenticator enrollment. The shared setup described here is for a mutually
 > agreed personal or family verification arrangement, not a replacement for
