@@ -1,0 +1,1507 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>TOTP Generator — RFC 6238</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔐%3C/text%3E%3C/svg%3E"
+    />
+    <style>
+      /* Minimal dark monochrome design system */
+      :root {
+        color-scheme: dark;
+        --bg: #0c0e10;
+        --text: #f2f4f5;
+        --muted: #9aa2aa;
+        --border: #2a3036;
+        --border-strong: #e4e8eb;
+        --surface: #171b1f;
+        --font-sans:
+          ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", Roboto, sans-serif;
+        --font-mono:
+          ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          "Liberation Mono", monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        min-height: 100vh;
+        min-height: 100svh;
+        background-color: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        line-height: 1.5;
+        display: grid;
+        place-items: start center;
+        padding: clamp(24px, 5vw, 56px) clamp(18px, 4vw, 48px);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app-shell {
+        
+        padding: 2rem 0;
+        width: min(100%, 960px);
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        grid-template-areas:
+          "header header"
+          "qr totp"
+          "footer footer";
+        align-items: start;
+        column-gap: clamp(24px, 5vw, 56px);
+        row-gap: 3rem;
+      }
+
+      .header {
+        grid-area: header;
+        text-align: center;
+        padding-bottom: 8px;
+      }
+
+      .header h1 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--text);
+      }
+
+      .header p {
+        font-size: 0.8125rem;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .qr-section {
+        grid-area: qr;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 14px;
+      }
+
+      .qr-frame {
+        width: 100%;
+        aspect-ratio: 1;
+        padding: 12px;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #qr-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+
+      .qr-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .import-status {
+        min-height: 1.2em;
+        font-size: 0.75rem;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .totp-section {
+        grid-area: totp;
+        align-self: start;
+        padding: 8px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5rem;
+      }
+      .totop-code-wrapper {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .totp-meta {
+        display: flex;
+        align-items: center;
+        font-size: 0.75rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .countdown-circle {
+        display: block;
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        border-radius: 50%;
+        background: conic-gradient(
+          from 0deg,
+          #ffffff var(--progress),
+          transparent 0
+        );
+        transition: background 0.2s linear;
+      }
+
+      .totp-code {
+        font-family: var(--font-mono);
+        font-size: clamp(3rem, 6vw, 4.5rem);
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-align: center;
+        color: var(--text);
+        user-select: all;
+        white-space: nowrap;
+      }
+
+      .totp-code-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .inputs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      .field-error {
+        grid-column: 1 / -1;
+        color: #f28b82;
+        font-size: 0.75rem;
+      }
+
+      .field-error:empty {
+        display: none;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      label {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+      }
+
+      input[type="text"] {
+        width: 100%;
+        min-height: 44px;
+        padding: 9px 11px;
+        font-family: var(--font-sans);
+        font-size: 0.875rem;
+        color: var(--text);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        outline: none;
+        transition: border-color 0.15s ease;
+      }
+
+      input[type="text"]:focus-visible {
+        border-color: var(--border-strong);
+      }
+
+      input[type="text"][aria-invalid="true"] {
+        border-color: #f28b82;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 12px;
+        font-family: var(--font-sans);
+        font-size: 0.8125rem;
+        font-weight: 500;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .btn:hover {
+        background: #20252a;
+        border-color: #515b64;
+      }
+
+      .btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .btn-primary {
+        background: var(--text);
+        color: var(--bg);
+        border-color: var(--text);
+      }
+
+      .btn-primary:hover {
+        background: #d7dcdf;
+        border-color: #d7dcdf;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--text);
+        outline-offset: 3px;
+      }
+
+      .footer {
+        grid-area: footer;
+        text-align: center;
+        font-size: 0.72rem;
+        color: var(--muted);
+        padding-top: 8px;
+      }
+
+      @media (max-width: 700px) {
+        body {
+          place-items: start center;
+          padding: 28px 18px 36px;
+        }
+
+        .app-shell {
+          width: min(100%, 480px);
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-areas:
+            "header"
+            "qr"
+            "totp"
+            "footer";
+          row-gap: 1rempx;
+        }
+
+        .header {
+          padding-bottom: 0;
+        }
+
+        .qr-section {
+          width: min(100%, 420px);
+          justify-self: center;
+        }
+
+        .totp-section {
+          padding: 4px 0;
+          gap: 2rem;
+        }
+
+        .totp-code {
+          font-size: clamp(2.5rem, 9vw, 3.5rem);
+        }
+
+        .inputs {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .totp-code-row {
+          gap: 12px;
+        }
+
+        .footer {
+          padding-top: 14px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="header">
+        <h1>TOTP Generator</h1>
+        <p>Offline RFC 6238 &bull; HMAC-SHA1 &bull; 6 digits</p>
+      </header>
+
+      <section class="qr-section" aria-label="QR Code">
+        <div class="qr-frame">
+          <canvas
+            id="qr-canvas"
+            width="220"
+            height="220"
+            aria-label="TOTP QR Code"
+          ></canvas>
+        </div>
+        <div class="qr-actions">
+          <button type="button" class="btn btn-primary" id="btn-download-qr">
+            Download QR
+          </button>
+          <button type="button" class="btn" id="btn-import-qr">
+            Import QR
+          </button>
+          <button type="button" class="btn" id="btn-new-key">New Secret</button>
+          <button type="button" class="btn" id="btn-copy-key">Copy Key</button>
+        </div>
+        <input type="file" id="input-import-qr" accept="image/png" hidden />
+        <p class="import-status" id="import-status" aria-live="polite"></p>
+      </section>
+
+      <section class="totp-section" aria-label="Live TOTP Code">
+        <section class="inputs" aria-label="Account Details">
+          <div class="field">
+            <label for="input-issuer">Issuer</label>
+            <input
+              type="text"
+              id="input-issuer"
+              value="Your Name"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Your Name"
+              required
+              aria-describedby="account-validation"
+            />
+          </div>
+          <div class="field">
+            <label for="input-account">Account</label>
+            <input
+              type="text"
+              id="input-account"
+              value="Your Friend"
+              maxlength="50"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Your Friend"
+              required
+              aria-describedby="account-validation"
+            />
+          </div>
+          <p class="field-error" id="account-validation" aria-live="polite"></p>
+        </section>
+        <div class="totop-code-wrapper">
+          <div class="totp-meta">
+            <span>Current Code</span>
+          </div>
+          <div class="totp-code-row">
+            <div class="totp-code" id="totp-code" aria-live="polite">
+              --- ---
+            </div>
+            <div
+              class="countdown-circle"
+              id="countdown-circle"
+              role="timer"
+              aria-label="30 seconds remaining"
+            ></div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        Generated locally in your browser. Nothing leaves this device.
+      </footer>
+    </main>
+
+    <script>
+      const QREncoder = (function () {
+        const EXP = new Uint8Array(512);
+        const LOG = new Uint8Array(256);
+        let v = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = v;
+          EXP[i + 255] = v;
+          LOG[v] = i;
+          v <<= 1;
+          if (v & 0x100) v ^= 0x11d;
+        }
+
+        function gfMul(a, b) {
+          return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+        }
+
+        function rsGeneratorPoly(ecLen) {
+          let poly = [1];
+          for (let i = 0; i < ecLen; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            const factor = EXP[i];
+            for (let j = 0; j < poly.length; j++) {
+              next[j] ^= poly[j];
+              next[j + 1] ^= gfMul(poly[j], factor);
+            }
+            poly = next;
+          }
+          return poly;
+        }
+
+        function rsEncode(data, ecLen) {
+          const gen = rsGeneratorPoly(ecLen);
+          const res = new Uint8Array(data.length + ecLen);
+          res.set(data, 0);
+          for (let i = 0; i < data.length; i++) {
+            const coef = res[i];
+            if (coef !== 0) {
+              for (let j = 0; j < gen.length; j++) {
+                res[i + j] ^= gfMul(gen[j], coef);
+              }
+            }
+          }
+          return res.slice(data.length);
+        }
+
+        // [version, totalDataBytes, ecBytesPerBlock, b1, d1, b2, d2, alignmentCoords]
+        const VERSIONS_M = [
+          null,
+          [1, 16, 10, 1, 16, 0, 0, []],
+          [2, 28, 16, 1, 28, 0, 0, [6, 18]],
+          [3, 44, 26, 1, 44, 0, 0, [6, 22]],
+          [4, 64, 18, 2, 32, 0, 0, [6, 26]],
+          [5, 86, 24, 2, 43, 0, 0, [6, 30]],
+          [6, 108, 16, 4, 27, 0, 0, [6, 34]],
+          [7, 124, 18, 4, 31, 0, 0, [6, 22, 38]],
+          [8, 154, 22, 2, 38, 2, 39, [6, 24, 42]],
+          [9, 182, 22, 3, 36, 2, 37, [6, 26, 46]],
+          [10, 216, 26, 4, 43, 1, 44, [6, 28, 50]],
+        ];
+
+        function utf8Bytes(str) {
+          if (typeof TextEncoder !== "undefined") {
+            return Array.from(new TextEncoder().encode(str));
+          }
+          const out = [];
+          for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            if (c < 0x80) out.push(c);
+            else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+            else
+              out.push(
+                0xe0 | (c >> 12),
+                0x80 | ((c >> 6) & 0x3f),
+                0x80 | (c & 0x3f),
+              );
+          }
+          return out;
+        }
+
+        function pickVersion(byteLen) {
+          for (let ver = 1; ver <= 10; ver++) {
+            const cap = VERSIONS_M[ver][1];
+            const countBits = ver < 10 ? 8 : 16;
+            if (Math.ceil((4 + countBits + byteLen * 8) / 8) <= cap) return ver;
+          }
+          throw new Error("URI too long for embedded QR encoder.");
+        }
+
+        function buildCodewords(bytes, spec) {
+          const [ver, totalData, ecLen, b1, d1, b2, d2] = spec;
+          const countBits = ver < 10 ? 8 : 16;
+          const bits = [];
+          const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+          };
+
+          pushBits(0b0100, 4);
+          pushBits(bytes.length, countBits);
+          for (const b of bytes) pushBits(b, 8);
+
+          const maxBits = totalData * 8;
+          const term = Math.min(4, maxBits - bits.length);
+          for (let i = 0; i < term; i++) bits.push(0);
+          while (bits.length % 8 !== 0) bits.push(0);
+
+          const dataBytes = [];
+          for (let i = 0; i < bits.length; i += 8) {
+            let byte = 0;
+            for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+            dataBytes.push(byte);
+          }
+
+          let padToggle = true;
+          while (dataBytes.length < totalData) {
+            dataBytes.push(padToggle ? 0xec : 0x11);
+            padToggle = !padToggle;
+          }
+
+          const dataBlocks = [];
+          const ecBlocks = [];
+          let offset = 0;
+          for (let i = 0; i < b1; i++) {
+            const blk = dataBytes.slice(offset, offset + d1);
+            offset += d1;
+            dataBlocks.push(blk);
+            ecBlocks.push(Array.from(rsEncode(blk, ecLen)));
+          }
+          for (let i = 0; i < b2; i++) {
+            const blk = dataBytes.slice(offset, offset + d2);
+            offset += d2;
+            dataBlocks.push(blk);
+            ecBlocks.push(Array.from(rsEncode(blk, ecLen)));
+          }
+
+          const out = [];
+          const maxDataLen = Math.max(d1, d2);
+          for (let i = 0; i < maxDataLen; i++) {
+            for (const blk of dataBlocks) if (i < blk.length) out.push(blk[i]);
+          }
+          for (let i = 0; i < ecLen; i++) {
+            for (const blk of ecBlocks) if (i < blk.length) out.push(blk[i]);
+          }
+          return out;
+        }
+
+        function createMatrix(ver) {
+          const size = ver * 4 + 17;
+          return {
+            size,
+            m: Array.from({ length: size }, () => new Int8Array(size)),
+            reserved: Array.from({ length: size }, () => new Uint8Array(size)),
+          };
+        }
+
+        function setModule(ctx, r, c, dark, isReserved = true) {
+          if (r < 0 || c < 0 || r >= ctx.size || c >= ctx.size) return;
+          ctx.m[r][c] = dark ? 2 : 1;
+          if (isReserved) ctx.reserved[r][c] = 1;
+        }
+
+        function placeFinder(ctx, r, c) {
+          for (let dr = -1; dr <= 7; dr++) {
+            for (let dc = -1; dc <= 7; dc++) {
+              const rr = r + dr,
+                cc = c + dc;
+              if (rr < 0 || cc < 0 || rr >= ctx.size || cc >= ctx.size)
+                continue;
+              const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+              const dark =
+                inBox &&
+                (dr === 0 ||
+                  dr === 6 ||
+                  dc === 0 ||
+                  dc === 6 ||
+                  (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+              setModule(ctx, rr, cc, dark, true);
+            }
+          }
+        }
+
+        function placeAlignment(ctx, r, c) {
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              setModule(
+                ctx,
+                r + dr,
+                c + dc,
+                Math.max(Math.abs(dr), Math.abs(dc)) !== 1,
+                true,
+              );
+            }
+          }
+        }
+
+        function placeFormatBits(ctx, maskId) {
+          const data = (0b00 << 3) | maskId;
+          let rem = data << 10;
+          for (let i = 14; i >= 10; i--) {
+            if (rem & (1 << i)) rem ^= 0x537 << (i - 10);
+          }
+          const bits = ((data << 10) | rem) ^ 0x5412;
+          const s = ctx.size;
+
+          for (let i = 0; i <= 5; i++)
+            setModule(ctx, 8, i, (bits >> (14 - i)) & 1, true);
+          setModule(ctx, 8, 7, (bits >> 8) & 1, true);
+          setModule(ctx, 8, 8, (bits >> 7) & 1, true);
+          setModule(ctx, 7, 8, (bits >> 6) & 1, true);
+          for (let i = 0; i <= 5; i++)
+            setModule(ctx, 5 - i, 8, (bits >> (5 - i)) & 1, true);
+          for (let i = 0; i <= 6; i++)
+            setModule(ctx, s - 1 - i, 8, (bits >> (14 - i)) & 1, true);
+          for (let i = 0; i <= 7; i++)
+            setModule(ctx, 8, s - 8 + i, (bits >> (7 - i)) & 1, true);
+        }
+
+        function placeVersionBits(ctx, ver) {
+          if (ver < 7) return;
+          let rem = ver << 12;
+          for (let i = 17; i >= 12; i--) {
+            if (rem & (1 << i)) rem ^= 0x1f25 << (i - 12);
+          }
+          const bits = (ver << 12) | rem;
+          const s = ctx.size;
+          for (let i = 0; i < 18; i++) {
+            const dark = (bits >> i) & 1;
+            const a = s - 11 + (i % 3);
+            const b = Math.floor(i / 3);
+            setModule(ctx, a, b, dark, true);
+            setModule(ctx, b, a, dark, true);
+          }
+        }
+
+        function maskFn(id, r, c) {
+          switch (id) {
+            case 0:
+              return (r + c) % 2 === 0;
+            case 1:
+              return r % 2 === 0;
+            case 2:
+              return c % 3 === 0;
+            case 3:
+              return (r + c) % 3 === 0;
+            case 4:
+              return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+            case 5:
+              return ((r * c) % 2) + ((r * c) % 3) === 0;
+            case 6:
+              return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+            case 7:
+              return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+            default:
+              return false;
+          }
+        }
+
+        function placeData(ctx, codewords, maskId) {
+          const s = ctx.size;
+          let bitIdx = 0;
+          const totalBits = codewords.length * 8;
+          let upward = true;
+
+          for (let right = s - 1; right >= 1; right -= 2) {
+            if (right === 6) right = 5;
+            for (let vert = 0; vert < s; vert++) {
+              const r = upward ? s - 1 - vert : vert;
+              for (let j = 0; j < 2; j++) {
+                const c = right - j;
+                if (ctx.reserved[r][c]) continue;
+                let dark = false;
+                if (bitIdx < totalBits) {
+                  dark =
+                    ((codewords[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) === 1;
+                  bitIdx++;
+                }
+                if (maskFn(maskId, r, c)) dark = !dark;
+                ctx.m[r][c] = dark ? 2 : 1;
+              }
+            }
+            upward = !upward;
+          }
+        }
+
+        function penaltyScore(ctx) {
+          const s = ctx.size,
+            m = ctx.m;
+          let score = 0;
+          for (let r = 0; r < s; r++) {
+            let runColor = m[r][0],
+              runLen = 1;
+            for (let c = 1; c < s; c++) {
+              if (m[r][c] === runColor) runLen++;
+              else {
+                if (runLen >= 5) score += 3 + (runLen - 5);
+                runColor = m[r][c];
+                runLen = 1;
+              }
+            }
+            if (runLen >= 5) score += 3 + (runLen - 5);
+          }
+          for (let c = 0; c < s; c++) {
+            let runColor = m[0][c],
+              runLen = 1;
+            for (let r = 1; r < s; r++) {
+              if (m[r][c] === runColor) runLen++;
+              else {
+                if (runLen >= 5) score += 3 + (runLen - 5);
+                runColor = m[r][c];
+                runLen = 1;
+              }
+            }
+            if (runLen >= 5) score += 3 + (runLen - 5);
+          }
+          for (let r = 0; r < s - 1; r++) {
+            for (let c = 0; c < s - 1; c++) {
+              const v = m[r][c];
+              if (
+                m[r][c + 1] === v &&
+                m[r + 1][c] === v &&
+                m[r + 1][c + 1] === v
+              )
+                score += 3;
+            }
+          }
+          return score;
+        }
+
+        function buildMatrixWithMask(ver, codewords, maskId) {
+          const ctx = createMatrix(ver);
+          const s = ctx.size;
+          placeFinder(ctx, 0, 0);
+          placeFinder(ctx, 0, s - 7);
+          placeFinder(ctx, s - 7, 0);
+
+          const aligns = VERSIONS_M[ver][7];
+          for (let i = 0; i < aligns.length; i++) {
+            for (let j = 0; j < aligns.length; j++) {
+              if (
+                (i === 0 && j === 0) ||
+                (i === 0 && j === aligns.length - 1) ||
+                (i === aligns.length - 1 && j === 0)
+              )
+                continue;
+              placeAlignment(ctx, aligns[i], aligns[j]);
+            }
+          }
+
+          for (let i = 8; i < s - 8; i++) {
+            setModule(ctx, 6, i, i % 2 === 0, true);
+            setModule(ctx, i, 6, i % 2 === 0, true);
+          }
+          setModule(ctx, 4 * ver + 9, 8, true, true);
+
+          for (let i = 0; i < 9; i++) {
+            if (i !== 6) {
+              ctx.reserved[8][i] = 1;
+              ctx.reserved[i][8] = 1;
+            }
+          }
+          for (let i = 0; i < 8; i++) {
+            ctx.reserved[8][s - 1 - i] = 1;
+            ctx.reserved[s - 1 - i][8] = 1;
+          }
+          placeVersionBits(ctx, ver);
+          placeData(ctx, codewords, maskId);
+          placeFormatBits(ctx, maskId);
+          return ctx;
+        }
+
+        function encode(text) {
+          const bytes = utf8Bytes(text);
+          const ver = pickVersion(bytes.length);
+          const codewords = buildCodewords(bytes, VERSIONS_M[ver]);
+          let bestCtx = null,
+            bestScore = Infinity;
+          for (let maskId = 0; maskId < 8; maskId++) {
+            const ctx = buildMatrixWithMask(ver, codewords, maskId);
+            const sc = penaltyScore(ctx);
+            if (sc < bestScore) {
+              bestScore = sc;
+              bestCtx = ctx;
+            }
+          }
+          return bestCtx;
+        }
+
+        function decodeMatrix(matrix) {
+          const ver = (matrix.size - 17) / 4;
+          if (!Number.isInteger(ver) || ver < 1 || ver > 10) {
+            throw new Error("Unsupported QR code version.");
+          }
+
+          const spec = VERSIONS_M[ver];
+          const totalCodewords = spec[1] + (spec[3] + spec[5]) * spec[2];
+          const totalBits = totalCodewords * 8;
+          let codewords = null;
+
+          for (let maskId = 0; maskId < 8; maskId++) {
+            const expected = buildMatrixWithMask(
+              ver,
+              new Array(totalCodewords).fill(0),
+              maskId,
+            );
+            let matchesStructure = true;
+            for (let r = 0; r < matrix.size && matchesStructure; r++) {
+              for (let c = 0; c < matrix.size; c++) {
+                if (
+                  expected.reserved[r][c] &&
+                  expected.m[r][c] !== matrix.m[r][c]
+                ) {
+                  matchesStructure = false;
+                  break;
+                }
+              }
+            }
+            if (!matchesStructure) continue;
+
+            const extracted = new Uint8Array(totalCodewords);
+            let bitIndex = 0;
+            let upward = true;
+            for (let right = matrix.size - 1; right >= 1; right -= 2) {
+              if (right === 6) right = 5;
+              for (let vertical = 0; vertical < matrix.size; vertical++) {
+                const r = upward ? matrix.size - 1 - vertical : vertical;
+                for (let j = 0; j < 2; j++) {
+                  const c = right - j;
+                  if (expected.reserved[r][c] || bitIndex >= totalBits)
+                    continue;
+                  let dark = matrix.m[r][c] === 2;
+                  if (maskFn(maskId, r, c)) dark = !dark;
+                  if (dark)
+                    extracted[bitIndex >> 3] |= 1 << (7 - (bitIndex & 7));
+                  bitIndex++;
+                }
+              }
+              upward = !upward;
+            }
+            if (bitIndex === totalBits) {
+              codewords = extracted;
+              break;
+            }
+          }
+          if (!codewords) throw new Error("QR code pattern is invalid.");
+
+          const [, totalData, ecLen, b1, d1, b2, d2] = spec;
+          const blocks = [];
+          for (let i = 0; i < b1; i++) blocks.push(new Uint8Array(d1));
+          for (let i = 0; i < b2; i++) blocks.push(new Uint8Array(d2));
+
+          let codewordIndex = 0;
+          for (let i = 0; i < Math.max(d1, d2); i++) {
+            for (const block of blocks) {
+              if (i < block.length) block[i] = codewords[codewordIndex++];
+            }
+          }
+          const data = new Uint8Array(totalData);
+          let dataIndex = 0;
+          for (const block of blocks) {
+            data.set(block, dataIndex);
+            dataIndex += block.length;
+          }
+
+          let bitIndex = 0;
+          const readBits = (length) => {
+            if (bitIndex + length > data.length * 8)
+              throw new Error("QR data is incomplete.");
+            let value = 0;
+            for (let i = 0; i < length; i++) {
+              value =
+                (value << 1) |
+                ((data[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1);
+              bitIndex++;
+            }
+            return value;
+          };
+
+          if (readBits(4) !== 0b0100)
+            throw new Error("QR code is not byte-encoded.");
+          const byteLength = readBits(ver < 10 ? 8 : 16);
+          if (byteLength === 0 || byteLength * 8 > data.length * 8 - bitIndex) {
+            throw new Error("QR payload length is invalid.");
+          }
+          const bytes = new Uint8Array(byteLength);
+          for (let i = 0; i < byteLength; i++) bytes[i] = readBits(8);
+          return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        }
+
+        function decodeFromImageData(imageData) {
+          const { width, height, data } = imageData;
+          if (width !== height || width < 455 || width > 495) {
+            throw new Error("Use an unchanged PNG downloaded from this app.");
+          }
+
+          const candidates = [];
+          for (let ver = 1; ver <= 10; ver++) {
+            const modules = ver * 4 + 25;
+            const scale = width / modules;
+            if (
+              Number.isInteger(scale) &&
+              scale === Math.floor(512 / modules)
+            ) {
+              candidates.push({ ver, scale });
+            }
+          }
+
+          for (const { ver, scale } of candidates) {
+            const size = ver * 4 + 17;
+            const matrix = {
+              size,
+              m: Array.from({ length: size }, () => new Int8Array(size)),
+            };
+            for (let r = 0; r < size; r++) {
+              for (let c = 0; c < size; c++) {
+                const x = Math.floor((c + 4.5) * scale);
+                const y = Math.floor((r + 4.5) * scale);
+                const offset = (y * width + x) * 4;
+                const dark =
+                  data[offset] < 128 &&
+                  data[offset + 1] < 128 &&
+                  data[offset + 2] < 128;
+                matrix.m[r][c] = dark ? 2 : 1;
+              }
+            }
+            try {
+              return decodeMatrix(matrix);
+            } catch (err) {
+              continue;
+            }
+          }
+          throw new Error(
+            "This PNG does not contain a valid QR code from this app.",
+          );
+        }
+
+        function renderToCanvas(text, canvas, targetSize = 512) {
+          const ctxData = encode(text);
+          const quiet = 4;
+          const modules = ctxData.size + quiet * 2;
+          const scale = Math.max(1, Math.floor(targetSize / modules));
+          const finalSize = modules * scale;
+
+          canvas.width = finalSize;
+          canvas.height = finalSize;
+
+          const g = canvas.getContext("2d");
+          if (!g) throw new Error("Canvas rendering is unavailable.");
+          g.fillStyle = "#ffffff";
+          g.fillRect(0, 0, finalSize, finalSize);
+          g.fillStyle = "#000000";
+
+          for (let r = 0; r < ctxData.size; r++) {
+            for (let c = 0; c < ctxData.size; c++) {
+              if (ctxData.m[r][c] === 2) {
+                g.fillRect(
+                  (c + quiet) * scale,
+                  (r + quiet) * scale,
+                  scale,
+                  scale,
+                );
+              }
+            }
+          }
+        }
+
+        return { renderToCanvas, decodeFromImageData };
+      })();
+
+      /* =========================================================================
+       2. Strict RFC 6238 TOTP & RFC 4648 Base32 (HMAC-SHA1, 6 digits, 30s)
+       ========================================================================= */
+      const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      const TOTP_DIGITS = 6;
+      const TOTP_PERIOD = 30;
+
+      function generateBase32Secret(byteLength = 20) {
+        const bytes = new Uint8Array(byteLength);
+        window.crypto.getRandomValues(bytes);
+        let bits = 0,
+          value = 0,
+          output = "";
+        for (let i = 0; i < bytes.length; i++) {
+          value = (value << 8) | bytes[i];
+          bits += 8;
+          while (bits >= 5) {
+            output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+            bits -= 5;
+          }
+        }
+        if (bits > 0) {
+          output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+        }
+        return output;
+      }
+
+      function base32ToBytes(base32) {
+        const clean = base32.toUpperCase().replace(/[\s-]/g, "");
+        if (
+          !clean ||
+          !/^[A-Z2-7]+$/.test(clean) ||
+          [1, 3, 6].includes(clean.length % 8)
+        ) {
+          throw new Error("Invalid Base32 secret.");
+        }
+        let bits = 0,
+          value = 0;
+        const out = [];
+        for (let i = 0; i < clean.length; i++) {
+          const idx = BASE32_ALPHABET.indexOf(clean[i]);
+          value = (value << 5) | idx;
+          bits += 5;
+          if (bits >= 8) {
+            bits -= 8;
+            out.push((value >>> bits) & 0xff);
+            value &= (1 << bits) - 1;
+          }
+        }
+        if (value !== 0) throw new Error("Non-canonical Base32 secret.");
+        return new Uint8Array(out);
+      }
+
+      function sha1(message) {
+        const paddedLength = Math.ceil((message.length + 9) / 64) * 64;
+        const padded = new Uint8Array(paddedLength);
+        padded.set(message);
+        padded[message.length] = 0x80;
+        const bitLength = message.length * 8;
+        const view = new DataView(padded.buffer);
+        view.setUint32(
+          paddedLength - 8,
+          Math.floor(bitLength / 0x100000000),
+          false,
+        );
+        view.setUint32(paddedLength - 4, bitLength >>> 0, false);
+
+        let h0 = 0x67452301;
+        let h1 = 0xefcdab89;
+        let h2 = 0x98badcfe;
+        let h3 = 0x10325476;
+        let h4 = 0xc3d2e1f0;
+        const words = new Uint32Array(80);
+
+        for (let offset = 0; offset < paddedLength; offset += 64) {
+          for (let i = 0; i < 16; i++) {
+            words[i] = view.getUint32(offset + i * 4, false);
+          }
+          for (let i = 16; i < 80; i++) {
+            const value =
+              words[i - 3] ^ words[i - 8] ^ words[i - 14] ^ words[i - 16];
+            words[i] = (value << 1) | (value >>> 31);
+          }
+
+          let a = h0,
+            b = h1,
+            c = h2,
+            d = h3,
+            e = h4;
+          for (let i = 0; i < 80; i++) {
+            let f, k;
+            if (i < 20) {
+              f = (b & c) | (~b & d);
+              k = 0x5a827999;
+            } else if (i < 40) {
+              f = b ^ c ^ d;
+              k = 0x6ed9eba1;
+            } else if (i < 60) {
+              f = (b & c) | (b & d) | (c & d);
+              k = 0x8f1bbcdc;
+            } else {
+              f = b ^ c ^ d;
+              k = 0xca62c1d6;
+            }
+            const rotatedA = (a << 5) | (a >>> 27);
+            const temp = (rotatedA + f + e + k + words[i]) >>> 0;
+            e = d;
+            d = c;
+            c = (b << 30) | (b >>> 2);
+            b = a;
+            a = temp;
+          }
+
+          h0 = (h0 + a) >>> 0;
+          h1 = (h1 + b) >>> 0;
+          h2 = (h2 + c) >>> 0;
+          h3 = (h3 + d) >>> 0;
+          h4 = (h4 + e) >>> 0;
+        }
+
+        const digest = new Uint8Array(20);
+        const digestView = new DataView(digest.buffer);
+        [h0, h1, h2, h3, h4].forEach((value, i) =>
+          digestView.setUint32(i * 4, value, false),
+        );
+        return digest;
+      }
+
+      function hmacSha1(key, message) {
+        const blockSize = 64;
+        const normalizedKey = key.length > blockSize ? sha1(key) : key;
+        const inner = new Uint8Array(blockSize + message.length);
+        const outer = new Uint8Array(blockSize + 20);
+        for (let i = 0; i < blockSize; i++) {
+          const keyByte = normalizedKey[i] || 0;
+          inner[i] = keyByte ^ 0x36;
+          outer[i] = keyByte ^ 0x5c;
+        }
+        inner.set(message, blockSize);
+        outer.set(sha1(inner), blockSize);
+        return sha1(outer);
+      }
+
+      let cachedKey = null;
+      async function computeTOTP(secretBase32) {
+        const keyBytes = base32ToBytes(secretBase32);
+        const counter = Math.floor(Math.floor(Date.now() / 1000) / TOTP_PERIOD);
+
+        // RFC 4226 / RFC 6238: 8-byte big-endian counter
+        const counterBuf = new ArrayBuffer(8);
+        const view = new DataView(counterBuf);
+        view.setUint32(0, Math.floor(counter / 0x100000000), false);
+        view.setUint32(4, counter >>> 0, false);
+
+        let hmac;
+        if (window.crypto && window.crypto.subtle) {
+          try {
+            if (!cachedKey || cachedKey.secret !== secretBase32) {
+              cachedKey = {
+                secret: secretBase32,
+                promise: window.crypto.subtle.importKey(
+                  "raw",
+                  keyBytes,
+                  { name: "HMAC", hash: { name: "SHA-1" } },
+                  false,
+                  ["sign"],
+                ),
+              };
+            }
+            const cryptoKey = await cachedKey.promise;
+            hmac = new Uint8Array(
+              await window.crypto.subtle.sign("HMAC", cryptoKey, counterBuf),
+            );
+          } catch (err) {
+            cachedKey = null;
+            hmac = hmacSha1(keyBytes, new Uint8Array(counterBuf));
+          }
+        } else {
+          hmac = hmacSha1(keyBytes, new Uint8Array(counterBuf));
+        }
+
+        // RFC 4226 dynamic truncation
+        const offset = hmac[hmac.length - 1] & 0x0f;
+        const binary =
+          ((hmac[offset] & 0x7f) << 24) |
+          ((hmac[offset + 1] & 0xff) << 16) |
+          ((hmac[offset + 2] & 0xff) << 8) |
+          (hmac[offset + 3] & 0xff);
+
+        return (binary % 1000000).toString().padStart(TOTP_DIGITS, "0");
+      }
+
+      /* =========================================================================
+       3. State & UI Wiring
+       ========================================================================= */
+      const state = {
+        secret: generateBase32Secret(20),
+        issuer: "Your Name",
+        account: "Your Friend",
+        lastCounter: -1,
+      };
+
+      const elCanvas = document.getElementById("qr-canvas");
+      const elIssuer = document.getElementById("input-issuer");
+      const elAccount = document.getElementById("input-account");
+      const elTotpCode = document.getElementById("totp-code");
+      const elCountdownCircle = document.getElementById("countdown-circle");
+      const elBtnNew = document.getElementById("btn-new-key");
+      const elBtnDownload = document.getElementById("btn-download-qr");
+      const elBtnCopy = document.getElementById("btn-copy-key");
+      const elBtnImport = document.getElementById("btn-import-qr");
+      const elImportFile = document.getElementById("input-import-qr");
+      const elImportStatus = document.getElementById("import-status");
+      const elAccountValidation = document.getElementById("account-validation");
+
+      function buildOtpAuthUri() {
+        const issuer = state.issuer.trim();
+        const account = state.account.trim();
+        const label =
+          encodeURIComponent(issuer) + ":" + encodeURIComponent(account);
+        return `otpauth://totp/${label}?secret=${state.secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=${TOTP_DIGITS}&period=${TOTP_PERIOD}`;
+      }
+
+      function validateAccountDetails() {
+        const issuerMissing = !elIssuer.value.trim();
+        const accountMissing = !elAccount.value.trim();
+        elIssuer.setCustomValidity(issuerMissing ? "Issuer is required." : "");
+        elAccount.setCustomValidity(
+          accountMissing ? "Account is required." : "",
+        );
+        elIssuer.setAttribute("aria-invalid", String(issuerMissing));
+        elAccount.setAttribute("aria-invalid", String(accountMissing));
+
+        if (issuerMissing && accountMissing) {
+          elAccountValidation.textContent =
+            "Issuer and account are required to create a QR code.";
+        } else if (issuerMissing) {
+          elAccountValidation.textContent =
+            "Issuer is required to create a QR code.";
+        } else if (accountMissing) {
+          elAccountValidation.textContent =
+            "Account is required to create a QR code.";
+        } else {
+          elAccountValidation.textContent = "";
+        }
+
+        elBtnDownload.disabled = issuerMissing || accountMissing;
+        return !issuerMissing && !accountMissing;
+      }
+
+      function renderQRAndSecret() {
+        if (validateAccountDetails()) {
+          QREncoder.renderToCanvas(buildOtpAuthUri(), elCanvas, 512);
+        } else {
+          const context = elCanvas.getContext("2d");
+          if (!context) throw new Error("QR rendering is unavailable.");
+          context.clearRect(0, 0, elCanvas.width, elCanvas.height);
+        }
+        state.lastCounter = -1;
+        updateLiveTOTP();
+      }
+
+      async function updateLiveTOTP() {
+        const nowSec = Date.now() / 1000;
+        const counter = Math.floor(nowSec / TOTP_PERIOD);
+        const remaining = TOTP_PERIOD - (nowSec % TOTP_PERIOD);
+
+        const secondsRemaining = Math.ceil(remaining);
+        elCountdownCircle.setAttribute(
+          "aria-label",
+          `${secondsRemaining} seconds remaining`,
+        );
+        elCountdownCircle.style.setProperty(
+          "--progress",
+          `${(remaining / TOTP_PERIOD) * 360}deg`,
+        );
+
+        if (counter !== state.lastCounter) {
+          state.lastCounter = counter;
+          const secret = state.secret;
+          try {
+            const code = await computeTOTP(secret);
+            if (
+              secret !== state.secret ||
+              counter !== Math.floor(Date.now() / 1000 / TOTP_PERIOD)
+            )
+              return;
+            elTotpCode.textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
+          } catch (err) {
+            if (
+              secret !== state.secret ||
+              counter !== Math.floor(Date.now() / 1000 / TOTP_PERIOD)
+            )
+              return;
+            console.error("Unable to generate the TOTP code.", err);
+            elTotpCode.textContent = "ERR ERR";
+          }
+        }
+      }
+
+      function copyFallback(text) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          return document.execCommand("copy");
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      function sanitizeFilename(name) {
+        return (
+          name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "totp"
+        );
+      }
+
+      function parseImportedOtpAuth(uri) {
+        const parsed = new URL(uri);
+        if (
+          parsed.protocol !== "otpauth:" ||
+          parsed.hostname !== "totp" ||
+          parsed.username ||
+          parsed.password ||
+          parsed.port ||
+          parsed.hash
+        ) {
+          throw new Error("This QR code is not a supported TOTP key.");
+        }
+
+        const params = parsed.searchParams;
+        const required = ["secret", "issuer", "algorithm", "digits", "period"];
+        const keys = Array.from(params.keys());
+        if (
+          keys.length !== required.length ||
+          required.some((key) => params.getAll(key).length !== 1) ||
+          keys.some((key) => !required.includes(key)) ||
+          params.get("algorithm") !== "SHA1" ||
+          params.get("digits") !== "6" ||
+          params.get("period") !== "30"
+        ) {
+          throw new Error("This QR code is not a supported TOTP key.");
+        }
+
+        const label = parsed.pathname.slice(1);
+        const separator = label.indexOf(":");
+        if (separator <= 0 || separator !== label.lastIndexOf(":")) {
+          throw new Error("The TOTP account label is invalid.");
+        }
+
+        let issuer, account;
+        try {
+          issuer = decodeURIComponent(label.slice(0, separator));
+          account = decodeURIComponent(label.slice(separator + 1));
+        } catch (err) {
+          throw new Error("The TOTP account label is invalid.");
+        }
+
+        const secret = params.get("secret");
+        if (
+          !issuer ||
+          !account ||
+          issuer !== issuer.trim() ||
+          account !== account.trim() ||
+          issuer.length > 40 ||
+          account.length > 50 ||
+          params.get("issuer") !== issuer
+        ) {
+          throw new Error("The TOTP account details are invalid.");
+        }
+        try {
+          if (secret.length !== 32 || base32ToBytes(secret).length !== 20) {
+            throw new Error("Invalid key size.");
+          }
+        } catch (err) {
+          throw new Error("The TOTP secret is invalid.");
+        }
+        return { secret, issuer, account };
+      }
+
+      async function importQrFile(file) {
+        if (
+          !file ||
+          (file.type && file.type !== "image/png") ||
+          file.size === 0 ||
+          file.size > 1024 * 1024
+        ) {
+          throw new Error(
+            "Select a PNG downloaded from this app (1 MB maximum).",
+          );
+        }
+
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        try {
+          await new Promise((resolve, reject) => {
+            image.onload = resolve;
+            image.onerror = () =>
+              reject(new Error("The selected file is not a readable PNG."));
+            image.src = objectUrl;
+          });
+          if (image.naturalWidth > 512 || image.naturalHeight > 512) {
+            throw new Error("The PNG dimensions are not supported.");
+          }
+
+          const canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          if (!context) throw new Error("Image decoding is unavailable.");
+          context.drawImage(image, 0, 0);
+          const uri = QREncoder.decodeFromImageData(
+            context.getImageData(0, 0, canvas.width, canvas.height),
+          );
+          const imported = parseImportedOtpAuth(uri);
+
+          state.secret = imported.secret;
+          state.issuer = imported.issuer;
+          state.account = imported.account;
+          elIssuer.value = imported.issuer;
+          elAccount.value = imported.account;
+          renderQRAndSecret();
+        } finally {
+          URL.revokeObjectURL(objectUrl);
+        }
+      }
+
+      elIssuer.addEventListener("input", () => {
+        state.issuer = elIssuer.value;
+        renderQRAndSecret();
+      });
+
+      elAccount.addEventListener("input", () => {
+        state.account = elAccount.value;
+        renderQRAndSecret();
+      });
+
+      elBtnNew.addEventListener("click", () => {
+        state.secret = generateBase32Secret(20);
+        renderQRAndSecret();
+      });
+
+      elBtnImport.addEventListener("click", () => elImportFile.click());
+
+      elImportFile.addEventListener("change", async () => {
+        const file = elImportFile.files[0];
+        elImportFile.value = "";
+        if (!file) return;
+
+        elImportStatus.textContent = "Reading QR code...";
+        try {
+          await importQrFile(file);
+          elImportStatus.textContent = "Valid TOTP key imported.";
+        } catch (err) {
+          console.error("QR import failed.", err);
+          elImportStatus.textContent =
+            err.message || "Unable to import this QR code.";
+        }
+      });
+
+      elBtnDownload.addEventListener("click", () => {
+        const link = document.createElement("a");
+        link.download = `${sanitizeFilename(state.issuer)}-${sanitizeFilename(state.account)}-qr.png`;
+        link.href = elCanvas.toDataURL("image/png");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      });
+
+      let copyTimer = null;
+      elBtnCopy.addEventListener("click", async () => {
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(state.secret);
+              copied = true;
+            } catch (err) {
+              copied = copyFallback(state.secret);
+            }
+          } else {
+            copied = copyFallback(state.secret);
+          }
+        } catch (err) {
+          console.error("Unable to copy the secret key.", err);
+        }
+        elBtnCopy.textContent = copied ? "Copied" : "Copy failed";
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          elBtnCopy.textContent = "Copy Key";
+        }, 1500);
+      });
+
+      renderQRAndSecret();
+      setInterval(updateLiveTOTP, 250);
+    </script>
+  </body>
+</html>
