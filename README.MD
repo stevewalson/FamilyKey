@@ -62,21 +62,19 @@ use it only with someone you explicitly trust.
 
 ## Features
 
-- Cross-platform authenticator (Desktop / Mobile).
 - Works entirely offline (no network communication).
 - Secure random Base32 secret generation using `window.crypto.getRandomValues`.
-- Live six-digit TOTP code with a shrinking circular countdown.
+- Live six-digit TOTP code with a countdown.
 - Standard TOTP QR code containing the issuer, account, secret, SHA1 algorithm,
   six digits, and 30-second period.
-- Download the QR code as a PNG.
+- Download the QR code as an image.
 - Copy the secret key to Clipboard.
-- Import a PNG QR code previously downloaded by this app.
+- Import the QR code image previously downloaded by this app.
 - Strict checks for supported QR fields and key size.
 - Responsive layout for desktop and mobile browsers.
 
 ## Requirements
 
-- A modern browser with Web Crypto API support.
 - JavaScript enabled.
 - A browser that supports HTML Canvas and the Web Crypto API.
 
@@ -87,8 +85,7 @@ by double-clicking `index.html`.
 
 ### Option 1: Open Directly
 
-Double-click `index.html` to open it in the default browser. It has also been
-confirmed to work in Microsoft Edge, and should work in current versions of
+Double-click `index.html` to open it in the default browser. Should work in current versions of
 Chrome, Firefox, and Safari.
 
 The app does not require installation or an internet connection after the file
@@ -112,10 +109,10 @@ the IDE when it is no longer needed.
 
 1. Open the app and enter an **Issuer**.
    - This is a friendly name for the person, organization, or service.
-   - Example: `Smith Family`.
+   - Example: `Steve Walson`.
 2. Enter an **Account**.
    - This identifies the account or person for whom the code is for.
-   - Example: `Recovery`.
+   - Example: `Family Member or Friend's Name`.
 3. Keep or replace the automatically generated **Secret Key**.
    - The secret is 20 random bytes encoded as a 32-character Base32 value.
    - To create a new key, choose **New Secret**.
@@ -137,14 +134,6 @@ after entering the key if that is appropriate for the device.
 
 Choose **Import QR PNG**, select a PNG downloaded by this app (1 MB maximum),
 and the issuer, account, and secret fields will be restored.
-
-Importing is intentionally limited to:
-
-- PNG images no larger than 512 by 512 pixels.
-- TOTP secrets of exactly 20 bytes.
-- HMAC-SHA1.
-- Six-digit codes.
-- 30-second periods.
 
 ## Recommended Authenticator Apps
 
@@ -195,7 +184,7 @@ safeguards:
    It changes every 30 seconds and should not be reusable.
 7. Keep the device clock accurate. TOTP is time-based and may fail if the clock
    differs significantly from the correct time.
-8. Protect exported QR PNGs and copied secrets. Delete copies you no longer need.
+8. Protect exported QR Images and copied secrets. Delete copies you no longer need.
 9. If a secret may have been exposed, stop using it and generate a **New Secret**
    immediately.
 
@@ -206,8 +195,7 @@ setup must be retained.
 
 ## Browser Compatibility
 
-No installation is required. `index.html` can be opened directly with Microsoft
-Edge and most modern desktop browsers, including Chrome, Firefox, and Safari.
+No installation is required. `index.html` can be opened directly with most modern desktop browsers, including Chrome, Firefox, and Safari.
 Mobile browsers can open the page, although transferring and scanning the
 downloaded QR PNG may be easier on a phone or tablet with desktop transfer
 tools.
