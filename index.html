@@ -105,6 +105,25 @@
         justify-content: center;
       }
 
+      .qr-frame.is-empty {
+        background: var(--bg);
+      }
+
+      .qr-frame.is-empty #qr-canvas {
+        display: none;
+      }
+
+      .qr-placeholder {
+        max-width: 20rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+        text-align: center;
+      }
+
+      .qr-placeholder[hidden] {
+        display: none;
+      }
+
       #qr-canvas {
         display: block;
         width: 100%;
@@ -119,6 +138,14 @@
         grid-template-columns: 1fr 1fr;
         gap: 8px;
         width: 100%;
+      }
+
+      .qr-actions.import-only {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .qr-actions .btn[hidden] {
+        display: none;
       }
 
       .import-status {
@@ -190,6 +217,12 @@
       .field-error {
         grid-column: 1 / -1;
         color: #f28b82;
+        font-size: 0.75rem;
+      }
+
+      .field-help {
+        grid-column: 1 / -1;
+        color: var(--muted);
         font-size: 0.75rem;
       }
 
@@ -301,11 +334,12 @@
             "qr"
             "totp"
             "footer";
-          row-gap: 1rempx;
+          row-gap: 0.5rem;
         }
 
         .header {
           padding-bottom: 0;
+          margin-bottom: 2rem;
         }
 
         .qr-section {
@@ -354,7 +388,10 @@
       </header>
 
       <section class="qr-section" aria-label="QR Code">
-        <div class="qr-frame">
+        <div class="qr-frame is-empty" id="qr-frame">
+          <p class="qr-placeholder" id="qr-placeholder">
+            Your QR code will appear here after you enter an issuer and account.
+          </p>
           <canvas
             id="qr-canvas"
             width="220"
@@ -363,14 +400,23 @@
           ></canvas>
         </div>
         <div class="qr-actions">
-          <button type="button" class="btn btn-primary" id="btn-download-qr">
+          <button
+            type="button"
+            class="btn btn-primary"
+            id="btn-download-qr"
+            hidden
+          >
             Download QR
           </button>
           <button type="button" class="btn" id="btn-import-qr">
             Import QR
           </button>
-          <button type="button" class="btn" id="btn-new-key">New Secret</button>
-          <button type="button" class="btn" id="btn-copy-key">Copy Key</button>
+          <button type="button" class="btn" id="btn-new-key" hidden>
+            New Secret
+          </button>
+          <button type="button" class="btn" id="btn-copy-key" hidden>
+            Copy Key
+          </button>
         </div>
         <input type="file" id="input-import-qr" accept="image/png" hidden />
         <p class="import-status" id="import-status" aria-live="polite"></p>
@@ -383,13 +429,12 @@
             <input
               type="text"
               id="input-issuer"
-              value="Your Name"
               maxlength="40"
               autocomplete="off"
               spellcheck="false"
               placeholder="Your Name"
               required
-              aria-describedby="account-validation"
+              aria-describedby="account-help account-validation"
             />
           </div>
           <div class="field">
@@ -397,15 +442,17 @@
             <input
               type="text"
               id="input-account"
-              value="Your Friend"
               maxlength="50"
               autocomplete="off"
               spellcheck="false"
               placeholder="Your Friend"
               required
-              aria-describedby="account-validation"
+              aria-describedby="account-help account-validation"
             />
           </div>
+          <p class="field-help" id="account-help">
+            Enter an issuer and account to create the QR code.
+          </p>
           <p class="field-error" id="account-validation" aria-live="polite"></p>
         </section>
         <div class="totop-code-wrapper">
@@ -1196,6 +1243,9 @@
       };
 
       const elCanvas = document.getElementById("qr-canvas");
+      const elQrFrame = document.getElementById("qr-frame");
+      const elQrPlaceholder = document.getElementById("qr-placeholder");
+      const elQrActions = document.querySelector(".qr-actions");
       const elIssuer = document.getElementById("input-issuer");
       const elAccount = document.getElementById("input-account");
       const elTotpCode = document.getElementById("totp-code");
@@ -1207,6 +1257,7 @@
       const elImportFile = document.getElementById("input-import-qr");
       const elImportStatus = document.getElementById("import-status");
       const elAccountValidation = document.getElementById("account-validation");
+      let accountDetailsTouched = false;
 
       function buildOtpAuthUri() {
         const issuer = state.issuer.trim();
@@ -1219,14 +1270,25 @@
       function validateAccountDetails() {
         const issuerMissing = !elIssuer.value.trim();
         const accountMissing = !elAccount.value.trim();
-        elIssuer.setCustomValidity(issuerMissing ? "Issuer is required." : "");
-        elAccount.setCustomValidity(
-          accountMissing ? "Account is required." : "",
+        const showValidation = accountDetailsTouched;
+        elIssuer.setCustomValidity(
+          showValidation && issuerMissing ? "Issuer is required." : "",
         );
-        elIssuer.setAttribute("aria-invalid", String(issuerMissing));
-        elAccount.setAttribute("aria-invalid", String(accountMissing));
+        elAccount.setCustomValidity(
+          showValidation && accountMissing ? "Account is required." : "",
+        );
+        elIssuer.setAttribute(
+          "aria-invalid",
+          String(showValidation && issuerMissing),
+        );
+        elAccount.setAttribute(
+          "aria-invalid",
+          String(showValidation && accountMissing),
+        );
 
-        if (issuerMissing && accountMissing) {
+        if (!showValidation) {
+          elAccountValidation.textContent = "";
+        } else if (issuerMissing && accountMissing) {
           elAccountValidation.textContent =
             "Issuer and account are required to create a QR code.";
         } else if (issuerMissing) {
@@ -1239,7 +1301,14 @@
           elAccountValidation.textContent = "";
         }
 
-        elBtnDownload.disabled = issuerMissing || accountMissing;
+        const accountDetailsMissing = issuerMissing || accountMissing;
+        elBtnDownload.disabled = accountDetailsMissing;
+        elBtnDownload.hidden = accountDetailsMissing;
+        elBtnNew.hidden = accountDetailsMissing;
+        elBtnCopy.hidden = accountDetailsMissing;
+        elQrActions.classList.toggle("import-only", accountDetailsMissing);
+        elQrFrame.classList.toggle("is-empty", accountDetailsMissing);
+        elQrPlaceholder.hidden = !accountDetailsMissing;
         return !issuerMissing && !accountMissing;
       }
 
@@ -1428,11 +1497,13 @@
       }
 
       elIssuer.addEventListener("input", () => {
+        accountDetailsTouched = true;
         state.issuer = elIssuer.value;
         renderQRAndSecret();
       });
 
       elAccount.addEventListener("input", () => {
+        accountDetailsTouched = true;
         state.account = elAccount.value;
         renderQRAndSecret();
       });
