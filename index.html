@@ -14,7 +14,6 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🔐%3C/text%3E%3C/svg%3E"
     />
     <style>
-      /* Minimal dark monochrome design system */
       :root {
         color-scheme: dark;
         --bg: #0c0e10;
@@ -478,7 +477,6 @@
           return res.slice(data.length);
         }
 
-        // [version, totalDataBytes, ecBytesPerBlock, b1, d1, b2, d2, alignmentCoords]
         const VERSIONS_M = [
           null,
           [1, 16, 10, 1, 16, 0, 0, []],
@@ -1148,7 +1146,6 @@
         const keyBytes = base32ToBytes(secretBase32);
         const counter = Math.floor(Math.floor(Date.now() / 1000) / TOTP_PERIOD);
 
-        // RFC 4226 / RFC 6238: 8-byte big-endian counter
         const counterBuf = new ArrayBuffer(8);
         const view = new DataView(counterBuf);
         view.setUint32(0, Math.floor(counter / 0x100000000), false);
@@ -1181,7 +1178,6 @@
           hmac = hmacSha1(keyBytes, new Uint8Array(counterBuf));
         }
 
-        // RFC 4226 dynamic truncation
         const offset = hmac[hmac.length - 1] & 0x0f;
         const binary =
           ((hmac[offset] & 0x7f) << 24) |
@@ -1192,9 +1188,6 @@
         return (binary % 1000000).toString().padStart(TOTP_DIGITS, "0");
       }
 
-      /* =========================================================================
-       3. State & UI Wiring
-       ========================================================================= */
       const state = {
         secret: generateBase32Secret(20),
         issuer: "Your Name",
