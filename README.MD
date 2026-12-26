@@ -7,7 +7,7 @@ A simple, offline TOTP generator. It creates six-digit codes that change every
 
 Set up the same secret with trusted family or friends in advance. If someone
 unexpectedly calls or messages claiming to be one of them, ask them to provide
-the current OTP in the authentificator app you're using (don't reveal yours). This confirms they have the shared secret.
+the current OTP in the authenticator app you're using (don't reveal yours). This confirms they have the shared secret.
 
 ## Download and open the app
 
